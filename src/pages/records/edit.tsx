@@ -1,13 +1,14 @@
-import { Input, Picker, Text, Textarea, View } from '@tarojs/components'
-import Taro, { useLoad, useRouter } from '@tarojs/taro'
-import { useState } from 'react'
+import { Image, Input, Picker, Text, Textarea, View } from '@tarojs/components'
+import Taro, { useLoad, useRouter, useUnload } from '@tarojs/taro'
+import { useEffect, useRef, useState } from 'react'
 
 import Disclaimer from '../../components/Disclaimer'
 import MemberPicker from '../../components/MemberPicker'
 import { ENCOUNTER_TYPES } from '../../constants/copy'
 import { createId, nowISO, todayISO } from '../../services/format'
+import { isUserCancel, removeLocalFiles, saveAlbumImage } from '../../services/localFiles'
 import { loadStore, updateStore } from '../../services/storage'
-import type { AttachmentKind, AttachmentPlaceholder, EncounterType, MemberProfile } from '../../types/models'
+import type { AttachmentPlaceholder, EncounterType, MemberProfile } from '../../types/models'
 
 interface RecordForm {
   memberId: string
@@ -47,6 +48,19 @@ export default function RecordEditPage () {
   const editingId = useRouter().params.id || ''
   const [members, setMembers] = useState<MemberProfile[]>([])
   const [form, setForm] = useState<RecordForm>(emptyForm())
+  const originalPaths = useRef<string[]>([])
+  const sessionAdded = useRef<string[]>([])
+  const currentPaths = useRef<string[]>([])
+  const committed = useRef(false)
+
+  useEffect(() => {
+    currentPaths.current = form.attachments.map((item) => item.localPath || '').filter(Boolean)
+  }, [form.attachments])
+
+  useUnload(() => {
+    if (committed.current) return
+    void removeLocalFiles(sessionAdded.current)
+  })
 
   useLoad(() => {
     Taro.setNavigationBarTitle({ title: editingId ? '编辑记录' : '记一笔' })
@@ -61,6 +75,7 @@ export default function RecordEditPage () {
         Taro.showToast({ title: '没有找到这条记录', icon: 'none' })
         return
       }
+      originalPaths.current = found.attachments.map((item) => item.localPath || '').filter(Boolean)
       setForm({
         memberId: found.memberId,
         type: found.type,
@@ -85,15 +100,57 @@ export default function RecordEditPage () {
     setForm((current) => ({ ...current, [key]: value }))
   }
 
-  function addAttachment (kind: AttachmentKind) {
-    const label = kind === 'photo' ? '照片占位' : '文件占位'
-    const item: AttachmentPlaceholder = {
-      id: createId('file'),
-      name: `${label} ${form.attachments.length + 1}`,
-      kind,
-      note: '第一版只保存名称，不读取相册或相机',
+  function pathsToDrop (): string[] {
+    const kept = new Set(currentPaths.current)
+    return [
+      ...originalPaths.current.filter((path) => !kept.has(path)),
+      ...sessionAdded.current.filter((path) => !kept.has(path)),
+    ]
+  }
+
+  async function chooseFromAlbum () {
+    const photoCount = form.attachments.filter((item) => item.localPath).length
+    const room = 9 - photoCount
+    if (room <= 0) {
+      Taro.showToast({ title: '一条记录最多 9 张图片', icon: 'none' })
+      return
     }
-    patch('attachments', [...form.attachments, item])
+    try {
+      const picked = await Taro.chooseImage({
+        count: room,
+        sizeType: ['compressed'],
+        sourceType: ['album'],
+      })
+      const added: AttachmentPlaceholder[] = []
+      for (const file of picked.tempFiles) {
+        try {
+          const localPath = await saveAlbumImage(file.path)
+          sessionAdded.current.push(localPath)
+          added.push({
+            id: createId('photo'),
+            name: `相册图片 ${photoCount + added.length + 1}`,
+            kind: 'photo',
+            note: '只保存在本机，没有上传',
+            localPath,
+          })
+        } catch {
+          // 单张失败时继续保存其余图片
+        }
+      }
+      if (added.length === 0) {
+        Taro.showToast({ title: '没有保存到本机', icon: 'none' })
+        return
+      }
+      patch('attachments', [...form.attachments, ...added])
+    } catch (error) {
+      if (isUserCancel(error)) return
+      Taro.showToast({ title: '没有从相册选到图片', icon: 'none' })
+    }
+  }
+
+  function preview (path: string) {
+    const urls = form.attachments.map((item) => item.localPath || '').filter(Boolean)
+    void Taro.previewImage({ current: path, urls })
   }
 
   async function save () {
@@ -106,6 +163,7 @@ export default function RecordEditPage () {
       return
     }
     const stamp = nowISO()
+    const dropped = pathsToDrop()
     try {
       await updateStore((store) => {
         const current = store.encounters.find((item) => item.id === editingId)
@@ -133,6 +191,8 @@ export default function RecordEditPage () {
           store.encounters.push(next)
         }
       })
+      committed.current = true
+      await removeLocalFiles(dropped)
       Taro.navigateBack()
     } catch {
       Taro.showToast({ title: '保存失败，请重试', icon: 'none' })
@@ -142,15 +202,18 @@ export default function RecordEditPage () {
   async function remove () {
     const result = await Taro.showModal({
       title: '删除这条记录',
-      content: '只删除本机的这一条，附件占位会一起去掉。',
+      content: '只删除本机的这一条，本机图片会一起去掉，不会上传。',
       confirmText: '删除',
       confirmColor: '#A33B3B',
     })
     if (!result.confirm || !editingId) return
+    const paths = Array.from(new Set([...originalPaths.current, ...sessionAdded.current]))
     try {
       await updateStore((store) => {
         store.encounters = store.encounters.filter((item) => item.id !== editingId)
       })
+      committed.current = true
+      await removeLocalFiles(paths)
       Taro.navigateBack()
     } catch {
       Taro.showToast({ title: '删除失败，请重试', icon: 'none' })
@@ -221,19 +284,25 @@ export default function RecordEditPage () {
         <Textarea className='textarea' value={form.notes} maxlength={300} placeholder='可留空' placeholderClass='placeholder' onInput={(event) => patch('notes', event.detail.value)} />
       </View>
       <View className='card'>
-        <Text className='list-title'>附件占位</Text>
-        <Text className='note'>第一版只记下名称，不打开相册、相机或文件。照片和文件会在以后的版本里保存。</Text>
-        {form.attachments.length === 0 ? <Text className='empty'>还没有占位。</Text> : form.attachments.map((item) => (
-          <View key={item.id} className='attach'>
-            <View>
-              <Text className='list-title'>{item.name}</Text>
-              <Text className='note'>{item.note}</Text>
-            </View>
-            <Text className='tag' onClick={() => patch('attachments', form.attachments.filter((file) => file.id !== item.id))}>移除</Text>
+        <Text className='list-title'>本机图片</Text>
+        <Text className='note'>从相册选择后只保存在这台设备，不会上传。离开本页且不保存时，刚选的图片会被删掉。</Text>
+        {form.attachments.length === 0 ? <Text className='empty'>还没有图片。</Text> : (
+          <View className='photo-grid'>
+            {form.attachments.map((item) => (
+              <View key={item.id} className='photo-item'>
+                {item.localPath ? (
+                  <Image className='photo' mode='aspectFill' src={item.localPath} onClick={() => preview(item.localPath || '')} />
+                ) : (
+                  <View className='photo photo--empty' onClick={() => Taro.showToast({ title: '这是以前的名称占位', icon: 'none' })}>
+                    <Text className='note'>{item.name}</Text>
+                  </View>
+                )}
+                <Text className='tag' onClick={() => patch('attachments', form.attachments.filter((file) => file.id !== item.id))}>移除</Text>
+              </View>
+            ))}
           </View>
-        ))}
-        <View className='btn btn-ghost' onClick={() => addAttachment('photo')}>添加照片占位</View>
-        <View className='btn btn-ghost' onClick={() => addAttachment('file')}>添加文件占位</View>
+        )}
+        <View className='btn btn-ghost' onClick={chooseFromAlbum}>从相册选择</View>
       </View>
       <Disclaimer />
       <View className='btn btn-primary' onClick={save}>保存</View>

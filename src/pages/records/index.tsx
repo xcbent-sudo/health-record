@@ -56,7 +56,9 @@ export default function RecordsPage () {
             {memberName(store.members, item.memberId)} · {item.startDate}{item.endDate ? ` 至 ${item.endDate}` : ''}
           </Text>
           <Text className='note'>{[item.hospital, item.department].filter(Boolean).join(' ') || '未填医院'}</Text>
-          {item.attachments.length > 0 ? <Text className='note'>附件占位 {item.attachments.length} 个</Text> : null}
+          {item.attachments.some((file) => file.localPath) ? (
+            <Text className='note'>本机图片 {item.attachments.filter((file) => file.localPath).length} 张</Text>
+          ) : null}
         </View>
       ))}
       <View className='btn btn-primary' onClick={() => Taro.navigateTo({ url: '/pages/records/edit' })}>记一笔</View>

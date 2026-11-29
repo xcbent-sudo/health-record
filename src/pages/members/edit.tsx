@@ -5,6 +5,7 @@ import { useState } from 'react'
 import Disclaimer from '../../components/Disclaimer'
 import { BLOOD_TYPES, GENDERS, RELATIONS } from '../../constants/copy'
 import { ageYears, createId, nowISO, todayISO } from '../../services/format'
+import { removeLocalFiles } from '../../services/localFiles'
 import { loadStore, updateStore } from '../../services/storage'
 import type { Gender, Relation } from '../../types/models'
 
@@ -119,18 +120,25 @@ export default function MemberEditPage () {
   async function remove () {
     const result = await Taro.showModal({
       title: '删除这位成员',
-      content: '会同时删除该成员在本机的看病记录、指标和复查提醒。',
+      content: '会同时删除该成员在本机的看病记录、指标、复查提醒和图片。',
       confirmText: '删除',
       confirmColor: '#A33B3B',
     })
     if (!result.confirm || !editingId) return
+    const imagePaths: string[] = []
     try {
       await updateStore((store) => {
+        store.encounters.filter((item) => item.memberId === editingId).forEach((item) => {
+          item.attachments.forEach((file) => {
+            if (file.localPath) imagePaths.push(file.localPath)
+          })
+        })
         store.members = store.members.filter((item) => item.id !== editingId)
         store.encounters = store.encounters.filter((item) => item.memberId !== editingId)
         store.observations = store.observations.filter((item) => item.memberId !== editingId)
         store.reminders = store.reminders.filter((item) => item.memberId !== editingId)
       })
+      await removeLocalFiles(imagePaths)
       Taro.navigateBack()
     } catch {
       Taro.showToast({ title: '删除失败，请重试', icon: 'none' })

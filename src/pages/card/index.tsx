@@ -66,6 +66,7 @@ export default function CardPage () {
                 <View>
                   <Text className='list-title'>{item.diseaseName || '未写病名'}</Text>
                   <Text className='note'>{encounterLabel(item.type)} · {item.startDate} · {item.hospital || '未填医院'}</Text>
+                  {item.attachments.some((file) => file.localPath) ? <Text className='note'>含本机图片 {item.attachments.filter((file) => file.localPath).length} 张</Text> : null}
                 </View>
               </View>
             ))}

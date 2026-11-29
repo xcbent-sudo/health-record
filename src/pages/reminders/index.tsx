@@ -5,8 +5,9 @@ import { useState } from 'react'
 import Disclaimer from '../../components/Disclaimer'
 import SubscribePlaceholder from '../../components/SubscribePlaceholder'
 import { dueLabel, memberName, todayISO } from '../../services/format'
+import { addReminderToCalendar, errorText } from '../../services/localFiles'
 import { emptyStore, loadStore } from '../../services/storage'
-import type { HealthStore } from '../../types/models'
+import type { HealthStore, Reminder } from '../../types/models'
 
 export default function RemindersPage () {
   const [store, setStore] = useState<HealthStore>(emptyStore())
@@ -19,6 +20,24 @@ export default function RemindersPage () {
   useDidShow(() => {
     reload()
   })
+
+  async function addToCalendar (item: Reminder) {
+    try {
+      await addReminderToCalendar({
+        title: item.title,
+        dueDate: item.dueDate,
+        items: item.items,
+        note: item.note,
+      })
+      Taro.showToast({ title: '已交给手机日历', icon: 'none' })
+    } catch (error) {
+      const message = errorText(error)
+      Taro.showToast({
+        title: message.toLowerCase().includes('cancel') ? '已取消' : '没有写入日历，请用手机预览后再试',
+        icon: 'none',
+      })
+    }
+  }
 
   const reminders = [...store.reminders].sort((left, right) => left.dueDate.localeCompare(right.dueDate))
 
@@ -42,6 +61,7 @@ export default function RemindersPage () {
               {item.status === 'done' ? '已完成' : dueLabel(item.dueDate, today)}
             </Text>
           </View>
+          <Text className='tag' onClick={(event) => { event.stopPropagation(); void addToCalendar(item) }}>加入手机日历</Text>
           <Text className='list-meta'>{memberName(store.members, item.memberId)} · {item.dueDate}</Text>
           {item.items ? <Text className='note'>{item.items}</Text> : null}
         </View>

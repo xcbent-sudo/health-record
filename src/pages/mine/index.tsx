@@ -2,13 +2,15 @@ import { Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 
 import Disclaimer from '../../components/Disclaimer'
+import { removeLocalFiles, storeImagePaths } from '../../services/localFiles'
 import { buildSampleStore } from '../../services/sample'
-import { emptyStore, saveStore } from '../../services/storage'
+import { emptyStore, loadStore, saveStore } from '../../services/storage'
 
 const LINKS = [
   { title: '家庭成员', url: '/pages/members/index' },
   { title: '复查提醒', url: '/pages/reminders/index' },
   { title: '我的健康卡片', url: '/pages/card/index' },
+  { title: '导出本机记录', url: '/pages/export/index' },
   { title: '隐私说明', url: '/pages/privacy/index' },
 ]
 
@@ -21,6 +23,8 @@ export default function MinePage () {
     })
     if (!result.confirm) return
     try {
+      const current = await loadStore()
+      await removeLocalFiles(storeImagePaths(current))
       await saveStore(buildSampleStore())
       Taro.showToast({ title: '已填入虚构示例', icon: 'none' })
     } catch {
@@ -31,12 +35,14 @@ export default function MinePage () {
   async function clearAll () {
     const result = await Taro.showModal({
       title: '清空本机记录',
-      content: '会删除这台设备上的家庭成员、看病记录、指标和复查提醒，且无法恢复。',
+      content: '会删除这台设备上的家庭成员、看病记录、指标、复查提醒和本机图片，且无法恢复。',
       confirmText: '清空',
       confirmColor: '#A33B3B',
     })
     if (!result.confirm) return
     try {
+      const current = await loadStore()
+      await removeLocalFiles(storeImagePaths(current))
       await saveStore(emptyStore())
       Taro.showToast({ title: '已清空', icon: 'none' })
     } catch {
@@ -48,7 +54,7 @@ export default function MinePage () {
     <View className='page'>
       <View className='hero'>
         <Text className='hero__title'>我的</Text>
-        <Text className='hero__desc'>第一版骨架。数据只在这台设备的微信里，没有云端。</Text>
+        <Text className='hero__desc'>数据只在这台设备的微信里。可以导出文字，也可以清空。没有云端。</Text>
       </View>
       {LINKS.map((item) => (
         <View key={item.url} className='menu-item' onClick={() => Taro.navigateTo({ url: item.url })}>

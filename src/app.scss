@@ -319,3 +319,44 @@ page {
   align-items: center;
   justify-content: space-between;
 }
+
+.photo-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.photo-item {
+  width: 200px;
+  margin-right: 16px;
+  margin-bottom: 16px;
+}
+
+.photo {
+  width: 200px;
+  height: 200px;
+  border-radius: 12px;
+  background: #f4f7f5;
+}
+
+.photo--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.export-box {
+  height: 720px;
+  background: #fff;
+  border-radius: 20px;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.export-text {
+  font-size: 26px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
