@@ -3,6 +3,7 @@ export default defineAppConfig({
     'pages/home/index',
     'pages/records/index',
     'pages/indicators/index',
+    'pages/indicators/edit',
     'pages/mine/index',
     'pages/members/index',
     'pages/members/edit',
@@ -11,7 +12,13 @@ export default defineAppConfig({
     'pages/reminders/edit',
     'pages/card/index',
     'pages/privacy/index',
+    'pages/export/index',
   ],
+  permission: {
+    'scope.addPhoneCalendar': {
+      desc: '把复查日期加入手机日历',
+    },
+  },
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#2F6F62',

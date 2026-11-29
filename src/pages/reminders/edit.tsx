@@ -5,6 +5,7 @@ import { useState } from 'react'
 import Disclaimer from '../../components/Disclaimer'
 import MemberPicker from '../../components/MemberPicker'
 import { createId, nowISO, todayISO } from '../../services/format'
+import { addReminderToCalendar, errorText } from '../../services/localFiles'
 import { loadStore, updateStore } from '../../services/storage'
 import type { MemberProfile, ReminderStatus } from '../../types/models'
 
@@ -58,6 +59,29 @@ export default function ReminderEditPage () {
       Taro.showToast({ title: '读取失败', icon: 'none' })
     })
   })
+
+  async function addToCalendar () {
+    const title = form.title.trim()
+    if (!title || !form.dueDate) {
+      Taro.showToast({ title: '请先填写标题和日期', icon: 'none' })
+      return
+    }
+    try {
+      await addReminderToCalendar({
+        title,
+        dueDate: form.dueDate,
+        items: form.items,
+        note: form.note,
+      })
+      Taro.showToast({ title: '已交给手机日历', icon: 'none' })
+    } catch (error) {
+      const message = errorText(error)
+      Taro.showToast({
+        title: message.includes('cancel') ? '已取消' : '没有写入日历，请用手机预览后再试',
+        icon: 'none',
+      })
+    }
+  }
 
   function patch<K extends keyof ReminderForm> (key: K, value: ReminderForm[K]) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -150,7 +174,8 @@ export default function ReminderEditPage () {
         <Text className={form.status === 'pending' ? 'chip chip--on' : 'chip'} onClick={() => patch('status', 'pending')}>未完成</Text>
         <Text className={form.status === 'done' ? 'chip chip--on' : 'chip'} onClick={() => patch('status', 'done')}>已完成</Text>
       </View>
-      <Text className='note'>订阅消息是一次性的，余量用完后仍然靠首页待办提醒你。</Text>
+      <Text className='note'>订阅消息是一次性的，余量用完后仍然靠首页待办提醒你。日历只写入你填写的标题、日期和事项。</Text>
+      <View className='btn btn-ghost' onClick={addToCalendar}>加入手机日历</View>
       <Disclaimer />
       <View className='btn btn-primary' onClick={save}>保存</View>
       {editingId ? <View className='btn btn-warn' onClick={remove}>删除这条提醒</View> : null}

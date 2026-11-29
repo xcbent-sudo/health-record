@@ -220,13 +220,14 @@ export default function IndicatorsPage () {
       <View className='section-head'>
         <Text className='section-title'>已记下的指标</Text>
       </View>
+      <Text className='note'>点一条可以修改。保存或删除后，上面的变化图会马上重画。</Text>
       {recent.length === 0 ? <View className='card'><Text className='empty'>这位成员还没有指标。</Text></View> : recent.map((item) => {
         const out = isOutOfRange(item.value, item.refLow, item.refHigh)
         return (
-          <View key={item.id} className='card'>
+          <View key={item.id} className='card' onClick={() => Taro.navigateTo({ url: `/pages/indicators/edit?id=${item.id}` })}>
             <View className='between'>
               <Text className='list-title'>{item.indicatorName} {item.value}{item.unit ? ` ${item.unit}` : ''}</Text>
-              <Text className='tag' onClick={() => removePoint(item.id)}>删除</Text>
+              <Text className='tag' onClick={(event) => { event.stopPropagation(); void removePoint(item.id) }}>删除</Text>
             </View>
             <Text className='list-meta'>{memberName(store.members, item.memberId)} · {item.observedAt}</Text>
             <Text className='note'>参考范围：{rangeText(item.refLow, item.refHigh, item.unit)}</Text>

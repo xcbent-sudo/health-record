@@ -29,6 +29,8 @@ export interface AttachmentPlaceholder {
   name: string
   kind: AttachmentKind
   note: string
+  /** 本机保存路径。没有该字段时只是名称占位，不会上传。 */
+  localPath?: string
 }
 
 export interface Encounter {
